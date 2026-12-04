@@ -16,6 +16,7 @@ type metadataData struct {
 }
 type metadataData_data struct {
 	Presentation metadataData_data_presentation `json:"presentation"`
+	Node         map[string]any                 `json:"node"`
 }
 type metadataData_data_presentation struct {
 	Typename              string                                               `json:"__typename"`

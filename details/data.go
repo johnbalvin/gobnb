@@ -10,7 +10,7 @@ import (
 	"github.com/johnbalvin/gobnb/trace"
 )
 
-func getFromRoomURL(roomURL string, proxyURL *url.URL) (Data, PriceDependencyInput, []*http.Cookie, error) {
+func getFromRoomURL(roomURL string, proxyURL *url.URL, userCookies ...*http.Cookie) (Data, PriceDependencyInput, []*http.Cookie, error) {
 	req, err := http.NewRequest("GET", roomURL, nil)
 	if err != nil {
 		return Data{}, PriceDependencyInput{}, nil, trace.NewOrAdd(1, "main", "getFromRoomURL", err, "")
@@ -28,6 +28,9 @@ func getFromRoomURL(roomURL string, proxyURL *url.URL) (Data, PriceDependencyInp
 	req.Header.Add("Sec-Fetch-User", "?1")
 	req.Header.Add("Upgrade-Insecure-Requests", "1")
 	req.Header.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+	for _, cookie := range userCookies {
+		req.AddCookie(cookie)
+	}
 	transport := &http.Transport{
 		MaxIdleConnsPerHost: 30,
 		DisableKeepAlives:   true,
@@ -46,16 +49,25 @@ func getFromRoomURL(roomURL string, proxyURL *url.URL) (Data, PriceDependencyInp
 	if err != nil {
 		return Data{}, PriceDependencyInput{}, nil, trace.NewOrAdd(2, "main", "getFromRoomURL", err, "")
 	}
+	defer resp.Body.Close()
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return Data{}, PriceDependencyInput{}, nil, trace.NewOrAdd(3, "main", "getFromRoomURL", err, "")
 	}
 	if resp.StatusCode != 200 {
+		if parsed, parseErr := url.Parse(roomURL); parseErr == nil && parsed.Hostname() == "www.airbnb.com" {
+			parsed.Host = "www.airbnb.ca"
+			return getFromRoomURL(parsed.String(), proxyURL, userCookies...)
+		}
 		errData := fmt.Sprintf("status: %d headers: %+v", resp.StatusCode, resp.Header)
 		return Data{}, PriceDependencyInput{}, nil, trace.NewOrAdd(4, "main", "getFromRoomURL", trace.ErrStatusCode, errData)
 	}
 	data, priceDependencyInput, err := ParseBodyDetails(body)
 	if err != nil {
+		if parsed, parseErr := url.Parse(roomURL); parseErr == nil && parsed.Hostname() == "www.airbnb.com" {
+			parsed.Host = "www.airbnb.ca"
+			return getFromRoomURL(parsed.String(), proxyURL, userCookies...)
+		}
 		return Data{}, PriceDependencyInput{}, nil, trace.NewOrAdd(5, "main", "getFromRoomURL", err, "")
 	}
 	data.URL = roomURL

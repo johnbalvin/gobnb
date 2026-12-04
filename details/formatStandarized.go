@@ -3,6 +3,7 @@ package details
 type Data struct {
 	Title                string
 	URL                  string
+	IsGuestFavorite      bool
 	RoomType             string
 	Language             string
 	HomeTier             int

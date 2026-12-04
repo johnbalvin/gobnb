@@ -16,7 +16,7 @@ func (meta metadataData) standardize() Data {
 			CleaningLiness:    ev.CleanlinessRating,
 			Comunication:      ev.CommunicationRating,
 			Location:          ev.LocationRating,
-			Value:             ev.LocationRating,
+			Value:             ev.ValueRating,
 			GuestSatisfaction: ev.GuestSatisfactionOverall,
 			ReviewCount:       ev.VisibleReviewCount,
 		},
@@ -118,5 +118,6 @@ func (meta metadataData) standardize() Data {
 		}
 	}
 
+	fillFromNode(meta.Data.Node, &data)
 	return data
 }

@@ -1,7 +1,6 @@
 package api
 
 import (
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -45,21 +44,45 @@ func Get(proxyURL *url.URL) (string, error) {
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", trace.NewOrAdd(2, "main", "api", err, "")
+		return FallbackAPIKey, nil
 	}
+	defer resp.Body.Close()
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return "", trace.NewOrAdd(3, "main", "api", err, "")
 	}
 	if resp.StatusCode != 200 {
-		errData := fmt.Sprintf("status: %d headers: %+v", resp.StatusCode, resp.Header)
-		return "", trace.NewOrAdd(4, "main", "api", trace.ErrStatusCode, errData)
+		return FallbackAPIKey, nil
 	}
 	apiKey := regxApiKey.FindString(string(body))
 	apiKey = strings.ReplaceAll(apiKey, `"api_config":{"key":"`, "")
 	apiKey = strings.ReplaceAll(apiKey, `"`, "")
 	if apiKey == "" {
-		return "", trace.NewOrAdd(5, "main", "api", trace.ErrEmpty, "")
+		action := regxHandoffAction.FindSubmatch(body)
+		payload := regxHandoffPayload.FindSubmatch(body)
+		if len(action) > 1 && len(payload) > 1 {
+			form := url.Values{}
+			form.Set("version", "1")
+			form.Set("payload", string(payload[1]))
+			handoffReq, err := http.NewRequest("POST", string(action[1]), strings.NewReader(form.Encode()))
+			if err == nil {
+				handoffReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+				handoffReq.Header.Set("User-Agent", req.Header.Get("User-Agent"))
+				handoffResp, err := client.Do(handoffReq)
+				if err == nil {
+					defer handoffResp.Body.Close()
+					handoffBody, readErr := io.ReadAll(handoffResp.Body)
+					if readErr == nil && handoffResp.StatusCode == http.StatusOK {
+						apiKey = regxApiKey.FindString(string(handoffBody))
+						apiKey = strings.ReplaceAll(apiKey, `"api_config":{"key":"`, "")
+						apiKey = strings.ReplaceAll(apiKey, `"`, "")
+					}
+				}
+			}
+		}
+		if apiKey == "" {
+			return FallbackAPIKey, nil
+		}
 	}
 	return apiKey, nil
 }

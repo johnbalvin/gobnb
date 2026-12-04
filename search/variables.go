@@ -2,7 +2,10 @@ package search
 
 import "regexp"
 
-const ep = "https://www.airbnb.com/api/v3/StaysSearch/d4d9503616dc72ab220ed8dcf17f166816dccb2593e7b4625c91c3fce3a3b3d6"
+const (
+	ep                 = "https://www.airbnb.com/api/v3/StaysSearch"
+	persistedQueryHash = "9f945886dcc032b9ef4ba770d9132eb0aa78053296b5405483944c229617b00b"
+)
 
 var regexNumber = regexp.MustCompile(`\d+`)
 var treament = []string{

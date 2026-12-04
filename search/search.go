@@ -33,29 +33,64 @@ func (input InputData) SearchAll(currency string, proxyURL *url.URL) ([]Data, er
 	}
 	var allResults []Data
 	var cursor string
+	seenRoomIDs := map[int64]struct{}{}
+	requestedCursors := map[string]struct{}{}
 	for {
 		resultsRaw, err := input.search(cursor, currency, apiKey, proxyURL)
 		if err != nil {
-			errData := trace.NewOrAdd(2, "search", "SearchAll", err, "")
-			log.Println(errData)
-			break
+			return nil, trace.NewOrAdd(2, "search", "SearchAll", err, "")
 		}
 		results := resultsRaw.standardize()
-		fmt.Printf("Results len: %d\n", len(results))
-		cursor = resultsRaw.PaginationInfo.NextPageCursor
-		allResults = append(allResults, results...)
+		appendUnique(&allResults, seenRoomIDs, results)
+		nextCursor := nextCursor(resultsRaw.PaginationInfo, cursor, requestedCursors)
+		if len(resultsRaw.PaginationInfo.PageCursors) >= 7 {
+			log.Printf("warning: Airbnb reported the maximum number of search pages; results may be incomplete")
+		}
+		cursor = nextCursor
 		if len(results) == 0 || cursor == "" {
 			break
 		}
 	}
 	return allResults, nil
 }
+
+func nextCursor(info paginationInfo, cursor string, requested map[string]struct{}) string {
+	requested[cursor] = struct{}{}
+	if cursor == "" && len(info.PageCursors) > 0 {
+		requested[info.PageCursors[0]] = struct{}{}
+	}
+	next := info.NextPageCursor
+	if next == "" {
+		for _, candidate := range info.PageCursors {
+			if _, exists := requested[candidate]; !exists {
+				next = candidate
+				break
+			}
+		}
+	}
+	if _, exists := requested[next]; exists {
+		return ""
+	}
+	return next
+}
+
+func appendUnique(all *[]Data, seen map[int64]struct{}, results []Data) {
+	for _, result := range results {
+		if result.RoomID != 0 {
+			if _, exists := seen[result.RoomID]; exists {
+				continue
+			}
+			seen[result.RoomID] = struct{}{}
+		}
+		*all = append(*all, result)
+	}
+}
 func (input InputData) search(cursor, currency, apiKey string, proxyURL *url.URL) (rootdatapresentationstayssearchResults, error) {
 	checkinS := GetStringDate(input.Check.In)
 	checkoutS := GetStringDate(input.Check.Out)
 	hours := input.Check.Out.Sub(input.Check.In).Hours()
 	days := int(hours / 24)
-	urlParsed, err := url.Parse(ep)
+	urlParsed, err := url.Parse(ep + "/" + persistedQueryHash)
 	if err != nil {
 		return rootdatapresentationstayssearchResults{}, trace.NewOrAdd(1, "search", "search", err, "")
 	}
@@ -95,12 +130,14 @@ func (input InputData) search(cursor, currency, apiKey string, proxyURL *url.URL
 		Extensions: extensions{
 			PersistedQuery: persistedQuery{
 				Version:    1,
-				Sha256Hash: "d4d9503616dc72ab220ed8dcf17f166816dccb2593e7b4625c91c3fce3a3b3d6",
+				Sha256Hash: persistedQueryHash,
 			},
 		},
 		Variables: variables{
-			IncludeMapResults: true,
-			IsLeanTreatment:   false,
+			SkipExtendedSearchParams: false,
+			IncludeMapResults:        true,
+			IsLeanTreatment:          false,
+			AISearchEnabled:          false,
 			StaysMapSearchRequestV2: staysMapSearchRequestV2{
 				Cursor:            cursor,
 				RequestedPageType: "STAYS_SEARCH",
@@ -133,6 +170,7 @@ func (input InputData) search(cursor, currency, apiKey string, proxyURL *url.URL
 	req.Header.Add("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7")
 	req.Header.Add("Accept-Language", "en")
 	req.Header.Add("Cache-Control", "no-cache")
+	req.Header.Add("Content-Type", "application/json")
 	req.Header.Add("Pragma", "no-cache")
 	req.Header.Add("Sec-Ch-Ua", `"Not_A Brand";v="8", "Chromium";v="120", "Google Chrome";v="120"`)
 	req.Header.Add("Sec-Ch-Ua-Mobile", "?0")

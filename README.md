@@ -327,3 +327,39 @@ This project is an open-source tool developed in Golang for extracting product i
         json.NewEncoder(f).Encode(data)
     }
 ```
+
+## Current Airbnb compatibility
+
+`gobnb` now tracks the current pyairbnb behavior:
+
+- Search uses the current `StaysSearch` schema, decodes listing IDs, follows
+  `pageCursors`/`nextPageCursor`, de-duplicates results, and exposes
+  `SearchAllComplete` for bounded area subdivision.
+- Details restore the current `data.node` layout, including title, host,
+  co-hosts, house rules, highlights, overview, amenities, images,
+  guest-favorite state, ratings, coordinates, and room type.
+- Price and review requests use the current persisted-query schemas and return
+  real GraphQL errors instead of silently returning empty data.
+- API-key retrieval follows Airbnb's geo-handoff flow and falls back to the
+  public web client key.
+- `Client.Cookies` accepts an authenticated session's `[]*http.Cookie`.
+
+```go
+client := gobnb.DefaultClient()
+client.Currency = "USD"
+client.Cookies = sessionCookies
+
+results, err := client.SearchAllComplete(
+    2, coordinates, check,
+    500, // maximum requests
+    8,   // maximum subdivision depth
+)
+
+reviews, err := client.ReviewsFromRoomURL(
+    "https://www.airbnb.ca/rooms/123456",
+    "en",
+)
+```
+
+The module targets **Go 1.27.1** and its dependencies are updated to the latest
+compatible releases.

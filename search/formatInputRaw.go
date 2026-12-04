@@ -7,10 +7,12 @@ type searchRequest struct {
 }
 
 type variables struct {
-	IncludeMapResults       bool                    `json:"includeMapResults"`
-	IsLeanTreatment         bool                    `json:"isLeanTreatment"`
-	StaysSearchRequest      staysSearchRequest      `json:"staysSearchRequest"`
-	StaysMapSearchRequestV2 staysMapSearchRequestV2 `json:"staysMapSearchRequestV2"`
+	SkipExtendedSearchParams bool                    `json:"skipExtendedSearchParams"`
+	IncludeMapResults        bool                    `json:"includeMapResults"`
+	IsLeanTreatment          bool                    `json:"isLeanTreatment"`
+	AISearchEnabled          bool                    `json:"aiSearchEnabled"`
+	StaysSearchRequest       staysSearchRequest      `json:"staysSearchRequest"`
+	StaysMapSearchRequestV2  staysMapSearchRequestV2 `json:"staysMapSearchRequestV2"`
 }
 
 type staysSearchRequest struct {

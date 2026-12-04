@@ -26,12 +26,13 @@ type paginationInfo struct {
 	NextPageCursor     string   `json:"nextPageCursor"`
 }
 type resultData struct {
-	Listing      listingData     `json:"listing"`
-	PricingQuote pricingWrapper1 `json:"pricingQuote"`
-}
-
-type pricingWrapper1 struct {
-	StructuredStayDisplayPrice pricingWrapper2 `json:"structuredStayDisplayPrice"`
+	Typename               string                  `json:"__typename"`
+	DemandStayListing      demandStayListing       `json:"demandStayListing"`
+	Title                  string                  `json:"title"`
+	StructuredDisplayPrice pricingWrapper2         `json:"structuredDisplayPrice"`
+	AvgRatingLocalized     string                  `json:"avgRatingLocalized"`
+	ContextualPictures     []pricture              `json:"contextualPictures"`
+	Badges                 []formatedbadgeWrapper1 `json:"badges"`
 }
 
 type pricingWrapper2 struct {
@@ -40,22 +41,22 @@ type pricingWrapper2 struct {
 	ExplanationData priceDetails `json:"explanationData"`
 }
 
-type listingData struct {
-	AvgRatingA11yLabel string                  `json:"avgRatingA11yLabel"`
-	AvgRatingLocalized string                  `json:"avgRatingLocalized"`
-	City               string                  `json:"city"`
-	ContextualPictures []pricture              `json:"contextualPictures"`
-	Coordinate         coordinate              `json:"coordinate"`
-	FormattedBadges    []formatedbadgeWrapper1 `json:"formattedBadges"`
-	Id                 int64                   `json:"id,string"`
-	ListingObjType     string                  `json:"listingObjType"`
-	LocalizedCityName  string                  `json:"localizedCityName"`
-	Name               string                  `json:"name"`
-	PdpUrlType         string                  `json:"pdpUrlType"`
-	RoomTypeCategory   string                  `json:"roomTypeCategory"`
-	TierId             int                     `json:"tierId"`
-	Title              string                  `json:"title"`
-	TitleLocale        string                  `json:"titleLocale"`
+type demandStayListing struct {
+	ID          string                       `json:"id"`
+	Description demandStayListingDescription `json:"description"`
+	Location    demandStayListingLocation    `json:"location"`
+}
+
+type demandStayListingDescription struct {
+	Name localizedString `json:"name"`
+}
+
+type localizedString struct {
+	Value string `json:"localizedStringWithTranslationPreference"`
+}
+
+type demandStayListingLocation struct {
+	Coordinate coordinate `json:"coordinate"`
 }
 type pricture struct {
 	Picture string `json:"picture"`
@@ -93,6 +94,7 @@ type items struct {
 }
 
 type itemData struct {
+	Typename             string `json:"__typename"`
 	DisplayComponentType string `json:"displayComponentType"`
 	Description          string `json:"description"`
 	PriceString          string `json:"priceString"`
