@@ -2,18 +2,22 @@ package search
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/johnbalvin/gobnb/api"
 	"github.com/johnbalvin/gobnb/trace"
 	"github.com/johnbalvin/gobnb/utils"
 )
+
+const searchPageLimit = 7
 
 func (input InputData) SearchFirstPage(currency string, proxyURL *url.URL) ([]Data, error) {
 	apiKey, err := api.Get(proxyURL)
@@ -35,6 +39,7 @@ func (input InputData) SearchAll(currency string, proxyURL *url.URL) ([]Data, er
 	var cursor string
 	seenRoomIDs := map[int64]struct{}{}
 	requestedCursors := map[string]struct{}{}
+	warnedAboutLimit := false
 	for {
 		resultsRaw, err := input.search(cursor, currency, apiKey, proxyURL)
 		if err != nil {
@@ -43,8 +48,9 @@ func (input InputData) SearchAll(currency string, proxyURL *url.URL) ([]Data, er
 		results := resultsRaw.standardize()
 		appendUnique(&allResults, seenRoomIDs, results)
 		nextCursor := nextCursor(resultsRaw.PaginationInfo, cursor, requestedCursors)
-		if len(resultsRaw.PaginationInfo.PageCursors) >= 7 {
+		if !warnedAboutLimit && len(resultsRaw.PaginationInfo.PageCursors) >= searchPageLimit {
 			log.Printf("warning: Airbnb reported the maximum number of search pages; results may be incomplete")
+			warnedAboutLimit = true
 		}
 		cursor = nextCursor
 		if len(results) == 0 || cursor == "" {
@@ -54,21 +60,49 @@ func (input InputData) SearchAll(currency string, proxyURL *url.URL) ([]Data, er
 	return allResults, nil
 }
 
+func pageKey(cursor string) string {
+	if cursor == "" {
+		return ""
+	}
+	encoded := strings.TrimRight(strings.TrimSpace(cursor), "=")
+	decoded, err := base64.RawStdEncoding.DecodeString(encoded)
+	if err != nil {
+		decoded, err = base64.RawURLEncoding.DecodeString(encoded)
+	}
+	if err != nil {
+		return cursor
+	}
+	var position map[string]any
+	if err := json.Unmarshal(decoded, &position); err != nil {
+		return cursor
+	}
+	sectionOffset, hasSection := position["section_offset"]
+	itemsOffset, hasItems := position["items_offset"]
+	if !hasSection || !hasItems {
+		return cursor
+	}
+	return fmt.Sprintf("%v:%v", sectionOffset, itemsOffset)
+}
+
 func nextCursor(info paginationInfo, cursor string, requested map[string]struct{}) string {
-	requested[cursor] = struct{}{}
+	requested[pageKey(cursor)] = struct{}{}
 	if cursor == "" && len(info.PageCursors) > 0 {
-		requested[info.PageCursors[0]] = struct{}{}
+		delete(requested, "")
+		requested[pageKey(info.PageCursors[0])] = struct{}{}
+	}
+	if len(requested) >= searchPageLimit {
+		return ""
 	}
 	next := info.NextPageCursor
 	if next == "" {
 		for _, candidate := range info.PageCursors {
-			if _, exists := requested[candidate]; !exists {
+			if _, exists := requested[pageKey(candidate)]; !exists {
 				next = candidate
 				break
 			}
 		}
 	}
-	if _, exists := requested[next]; exists {
+	if _, exists := requested[pageKey(next)]; exists {
 		return ""
 	}
 	return next

@@ -3,8 +3,18 @@ package search
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"testing"
 )
+
+func paginationTestCursor(itemsOffset, sgValue int) string {
+	payload := fmt.Sprintf(
+		`{"section_offset":0,"items_offset":%d,"version":1,"sg":[%d]}`,
+		itemsOffset,
+		sgValue,
+	)
+	return base64.StdEncoding.EncodeToString([]byte(payload))
+}
 
 func TestStandardizeCurrentStaysSearchSchema(t *testing.T) {
 	roomID := "1782075031300026914"
@@ -75,5 +85,59 @@ func TestNextCursorAndDeduplication(t *testing.T) {
 	appendUnique(&all, seen, []Data{{RoomID: 2}, {RoomID: 3}})
 	if len(all) != 3 {
 		t.Fatalf("expected 3 unique results, got %d", len(all))
+	}
+}
+
+func TestNextCursorUsesPageOffsets(t *testing.T) {
+	requested := map[string]struct{}{}
+	firstPages := []string{
+		paginationTestCursor(0, 1),
+		paginationTestCursor(40, 1),
+		paginationTestCursor(80, 1),
+	}
+	secondPages := []string{
+		paginationTestCursor(0, 2),
+		paginationTestCursor(40, 2),
+		paginationTestCursor(80, 2),
+	}
+	thirdPages := []string{
+		paginationTestCursor(0, 3),
+		paginationTestCursor(40, 3),
+		paginationTestCursor(80, 3),
+	}
+
+	first := nextCursor(paginationInfo{PageCursors: firstPages}, "", requested)
+	second := nextCursor(paginationInfo{PageCursors: secondPages}, first, requested)
+	third := nextCursor(paginationInfo{PageCursors: thirdPages}, second, requested)
+
+	if first != firstPages[1] {
+		t.Fatalf("first cursor = %q", first)
+	}
+	if second != secondPages[2] {
+		t.Fatalf("second cursor = %q", second)
+	}
+	if third != "" {
+		t.Fatalf("expected exhausted pagination, got %q", third)
+	}
+}
+
+func TestNextCursorStopsAtPageLimit(t *testing.T) {
+	requested := map[string]struct{}{}
+	var cursor string
+	for page := 1; page <= searchPageLimit; page++ {
+		cursor = nextCursor(
+			paginationInfo{NextPageCursor: fmt.Sprintf("next-%d", page)},
+			cursor,
+			requested,
+		)
+		if page < searchPageLimit && cursor == "" {
+			t.Fatalf("pagination stopped early on page %d", page)
+		}
+	}
+	if cursor != "" {
+		t.Fatalf("expected page limit, got %q", cursor)
+	}
+	if len(requested) != searchPageLimit {
+		t.Fatalf("requested pages = %d, want %d", len(requested), searchPageLimit)
 	}
 }
